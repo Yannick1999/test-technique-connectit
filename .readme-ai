@@ -1,0 +1,105 @@
+# Utilisation de l'IA
+
+## Outils utilisés
+
+- **Claude Code** (CLI agentique, modèle Claude Opus) pour explorer le monorepo, concevoir
+  l'approche et implémenter les deux exercices.
+
+## Méthodologie / flux de travail
+
+J'ai volontairement piloté l'IA en mode « plan d'abord, code ensuite », plutôt qu'en génération
+libre, pour garder la main sur les décisions :
+
+1. **Exploration** : l'IA a lu le README, le schéma Prisma, les modules API et le frontend
+   (`BaseService`, services, page liste) avant d'écrire la moindre ligne.
+2. **Plan validé avant tout code** : pour chaque exercice, l'IA a produit un plan détaillé
+   (choix d'UI, de persistance, de filtres, fichiers touchés, vérification). Je l'ai relu et
+   approuvé/ajusté avant le passage à l'implémentation.
+3. **Décisions d'architecture sur recommandation argumentée** : l'IA proposait des options avec
+   leurs compromis ; j'ai tranché (voir section suivante).
+4. **Implémentation par couches** : API d'abord (contrat de données figé), puis frontend.
+5. **Vérification systématique** avant de considérer une tâche « faite » : build, lint et tests
+   des endpoints au curl. La validation visuelle de l'UI dans le navigateur a été faite
+   manuellement de mon côté.
+6. **Appropriation du code** : j'ai fait relire le code fichier par fichier (walkthrough) pour
+   comprendre chaque choix et pouvoir le défendre.
+
+## Décisions d'architecture (choix que j'ai validés)
+
+- **Pagination côté serveur** avec réponse `{ data, total, page, pageSize }` plutôt que de
+  renvoyer toute la table.
+- **Persistance des filtres via les query params de l'URL** (et non localStorage) : survit au
+  rechargement, partageable, compatible historique navigateur.
+- **PrimeNG `p-table` en lazy load** comme « tableau des frameworks ».
+- Filtre `name` en `contains` (insensible à la casse sur SQLite) — `mode: "insensitive"` évité car
+  non supporté par le connecteur SQLite de Prisma.
+- Plafond `pageSize` (`@Max(100)`) et liste blanche `sortBy` (`@IsIn`) pour la robustesse/sécurité.
+- Pattern « composant formulaire présentiel partagé » + page intelligente, pour réutiliser le même
+  formulaire en création et en édition.
+
+## Part IA vs part humaine (transparence)
+
+Pour être honnête sur la répartition réelle :
+
+- **Généré par l'IA** : l'essentiel du code des deux exercices (DTO, service/contrôleur API,
+  service front, page liste, composant formulaire, page formulaire, routes), les recommandations
+  techniques initiales, ainsi que l'exécution des tests/build/lint.
+- **Ma part (pilotage et jugement)** :
+  - cadrage des exercices et découpage du travail ;
+  - exigence d'un plan validé avant implémentation (refus de la génération « à l'aveugle ») ;
+  - arbitrage des décisions d'architecture parmi les options proposées (persistance URL, `p-table`,
+    format de réponse paginée, périmètre des filtres) ;
+  - validation des correctifs de bugs préexistants repérés par l'IA (voir plus bas) ;
+  - relecture du code pour me l'approprier et pouvoir l'expliquer ;
+  - vérification manuelle du rendu dans le navigateur.
+
+## Exercice 1 — Pagination + filtres
+
+### API (NestJS + Prisma)
+- `libs/api/framework/src/dto/query-framework.dto.ts` — DTO de requête validé
+  (`page`, `pageSize`, `name`, `codingLanguageId`, `frameworkTypeId`, `sortBy`, `sortOrder`).
+- `libs/api/framework/src/api-framework.service.ts` — `readAll` réécrit : filtres dynamiques,
+  `skip`/`take`, `orderBy`, total via `$transaction([findMany, count])` ; type `PaginatedResult<T>`.
+- `libs/api/framework/src/api-framework.controller.ts` — `@Query() QueryFrameworkDTO`.
+
+### Frontend (Angular 18 + PrimeNG 17)
+- `libs/frontend/src/services/framework.service.ts` — `readPaginated()` (appel direct, hors cache
+  `BaseService`).
+- `apps/frontend/.../list-framework-page.component.ts` — `p-table` lazy + barre de filtres
+  (nom avec debounce, dropdowns langage/type alimentés par l'API), URL comme source de vérité.
+
+### Correctifs de bugs préexistants (repérés par l'IA, validés par moi)
+- `FrameworkTypeService` pointait sur `/framework` → corrigé en `/framework-type`.
+- `CodingLanguageService` pointait sur `/CodingLanguage` → corrigé en `/coding-language`.
+  (Sans ces corrections, les listes déroulantes ne pouvaient pas se charger.)
+
+## Exercice 2 — Création / modification
+
+**Constat** : le CRUD API existait déjà (`POST`, `PATCH`, `GET /:id`) — **aucune modification API
+nécessaire**. Tout le travail est côté frontend, en réutilisant `BaseService.create/update/readOne`.
+
+### Frontend
+- `apps/frontend/.../components/framework-form.component.ts` — **composant formulaire partagé**
+  (présentiel, Reactive Forms) réutilisé pour la création ET l'édition. Inputs
+  `framework?`/`codingLanguages`/`frameworkTypes`/`submitting`, outputs `save`/`cancel`.
+  Champs : nom, image (URL), langage (dropdown API), type (dropdown API), date de sortie (calendar).
+  Validation `required` + conversion de la date en ISO (l'API attend `IsDateString`).
+- `apps/frontend/.../pages/framework-form-page.component.ts` — page route-aware : édition si `:id`
+  présent (chargement via `readOne`), sinon création ; appelle `create`/`update`, toast
+  `MessageService`, redirection vers la liste.
+- `app.routes.ts` — routes `frameworks/new` et `frameworks/:id/edit` (même composant page).
+- `list-framework-page.component.ts` — bouton « Nouveau framework » + lignes cliquables et bouton
+  « Modifier » vers la vue d'édition.
+
+### Réutilisation
+- Même `<app-framework-form>` pour les deux vues (exigence du sujet).
+- `BaseService` pour les appels HTTP, `MessageService` / `TopbarService` déjà câblés.
+
+## Vérifications effectuées
+
+- **Build** API + frontend : OK.
+- **Lint** : 0 erreur, 0 warning.
+- **API au curl** : pagination, filtres combinés, tri, rejets `400` sur entrées invalides ;
+  `POST` (création avec date ISO), `PATCH` (édition), `GET /:id`.
+- **UI** : parcours validé manuellement dans le navigateur (filtres + persistance au reload,
+  création, édition, validation des champs).

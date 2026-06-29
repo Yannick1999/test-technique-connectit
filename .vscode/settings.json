@@ -1,0 +1,25 @@
+{
+	"eslint.workingDirectories": ["./*"],
+	"eslint.options": {
+		"extensions": [".js", ".jsx", ".md", ".mdx", ".ts", ".tsx", ".html"]
+	},
+	"eslint.validate": ["markdown", "mdx", "javascript", "javascriptreact", "typescript", "typescriptreact", "html"],
+	"editor.codeActionsOnSave": {
+		"source.fixAll.eslint": "explicit",
+		"source.organizeImports": "explicit",
+		"source.fixAll": "explicit"
+	},
+	"editor.formatOnSave": true,
+	"editor.defaultFormatter": "esbenp.prettier-vscode",
+	"[prisma]": {
+		"editor.defaultFormatter": "Prisma.prisma"
+	},
+	"[typescript]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
+	},
+	"[html]": {
+		"editor.defaultFormatter": "esbenp.prettier-vscode"
+	},
+	"scss.lint.unknownAtRules": "ignore",
+	"nxConsole.generateAiAgentRules": true
+}
